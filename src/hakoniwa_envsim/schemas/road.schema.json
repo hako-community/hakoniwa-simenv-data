@@ -181,6 +181,11 @@
        },
        "z_max": {
         "type": "number"
+       },
+       "mmwave_loss_db": {
+        "type": "number",
+        "minimum": 0,
+        "description": "ミリ波が 1 回跳ねて弱まる量（片道、dB）。なければ跳ね返りを計算しない"
        }
       }
      },

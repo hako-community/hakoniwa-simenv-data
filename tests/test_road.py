@@ -58,6 +58,25 @@ class Shape(unittest.TestCase):
         dx, dy, c, s = x - b["center"][0], y - b["center"][1], math.cos(b["yaw_rad"]), math.sin(b["yaw_rad"])
         return abs(dx * c + dy * s) <= b["half_size"][0] + 1e-3 and abs(-dx * s + dy * c) <= b["half_size"][1] + .03
 
+    def test_mirror(self):
+        """まっすぐな道では鏡と同じ（鏡像までの距離）。反対側にいる相手には跳ねない。カーブでも入る角と出る角が等しい"""
+        r = load_road(EX / "highway_straight.road.json")
+        a, b = r.pose(100, 0)[:2], r.pose(140, -3.5)[:2]
+        got = {round(m["y"], 1): m for m in r.mirror(a, b)}
+        self.assertEqual(set(got), {3.2, -7.0})
+        self.assertAlmostEqual(got[3.2]["length"], math.hypot(40, 9.9), 4)
+        self.assertAlmostEqual(got[-7.0]["length"], math.hypot(40, 10.5), 4)
+        self.assertEqual([round(m["y"], 1) for m in r.mirror(a, r.pose(140, -10.5)[:2])], [3.2])
+        r = load_road(EX / "highway_curve.road.json")
+        a, b = r.pose(200, 0)[:2], r.pose(260, -3.5)[:2]
+        found = r.mirror(a, b)
+        self.assertTrue(found)
+        for m in found:
+            s, _d = r.locate(m["x"], m["y"])
+            t = r.pose(s)[2]
+            u = [((q[0] - m["x"]) * math.cos(t) + (q[1] - m["y"]) * math.sin(t)) / math.dist(q, (m["x"], m["y"])) for q in (a, b)]
+            self.assertAlmostEqual(u[0], -u[1], 3)
+
     def test_pair(self):
         """既存の build_pair で、MuJoCo と Godot の同じ箱になる"""
         import build_pair
