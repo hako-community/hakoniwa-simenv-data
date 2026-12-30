@@ -11,7 +11,7 @@ import numpy as np
 REPO = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO / "src"), str(REPO / "src" / "city_pipeline")]
 
-from hakoniwa_envsim.road import SURFACES, Rain, Road, load_radar, load_road, load_weather, two_ray_power  # noqa: E402
+from hakoniwa_envsim.road import SURFACES, Rain, Spray, film_loss_db, Road, load_radar, load_road, load_weather, two_ray_power  # noqa: E402
 from hakoniwa_envsim.road.rain import mie, water_permittivity  # noqa: E402
 
 EX = REPO / "examples" / "road"
@@ -151,8 +151,9 @@ class Weather(unittest.TestCase):
         """雨粒から計算した減衰と、ITU の表が 3 割以内で合う"""
         self.assertAlmostEqual(Rain(1).attenuation_db_per_km(77e9, "v"), 1.1276, 6)
         for rate in (5, 15, 25, 60):
-            r = Rain(rate)
-            self.assertLess(abs(r.mie_attenuation_db_per_km() / r.attenuation_db_per_km() - 1), .3, rate)
+            for f in (35e9, 60e9, 77e9):
+                r = Rain(rate)
+                self.assertLess(abs(r.mie_attenuation_db_per_km(f) / r.attenuation_db_per_km(f) - 1), .3, (rate, f))
         self.assertEqual(Rain(0).two_way_loss(100), 1)
         with self.assertRaises(ValueError):
             Rain(5).attenuation_db_per_km(24e9)
@@ -161,6 +162,19 @@ class Weather(unittest.TestCase):
         e = [Rain(r).reflectivity() for r in (0, 5, 15, 60)]
         self.assertEqual(e, sorted(e))
         self.assertEqual(e[0], 0)
+
+    def test_film(self):
+        """水の膜の減り方が、77 GHz の公開の値（0.10 mm で 7.22 dB、0.80 mm で 27.46 dB）と 1 dB 以内で合う"""
+        self.assertAlmostEqual(film_loss_db(.10), 7.22, delta=1)
+        self.assertAlmostEqual(film_loss_db(.80), 27.46, delta=1)
+        self.assertEqual(film_loss_db(0), 0)
+        self.assertLess(film_loss_db(.1, 35e9), film_loss_db(.1))
+
+    def test_spray(self):
+        """水しぶきは水の量に比例し、水の量がゼロなら何も起きない"""
+        self.assertAlmostEqual(Spray(2).reflectivity() / Spray(1).reflectivity(), 2, 9)
+        self.assertAlmostEqual(Spray(2).attenuation_db_per_m() / Spray(1).attenuation_db_per_m(), 2, 9)
+        self.assertEqual(Spray(0).reflectivity(), 0)
 
     def test_presets(self):
         w = load_weather(EX / "weather.json")
