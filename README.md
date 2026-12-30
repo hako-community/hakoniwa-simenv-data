@@ -4,7 +4,7 @@ Hakoniwaシミュレーションの「環境」を作るリポジトリです。
 （Godot・ブラウザ・Mapray）・環境値の検索が**同じ座標と標高の契約**で同じ世界を
 見られるよう、人が書く定義や公開データから各エンジン向けの資産を生成します。
 
-扱う環境要素は次の4つです。
+扱う環境要素は次の5つです。
 
 | 機能 | 入力 | 生成物と使う側 |
 |---|---|---|
@@ -12,6 +12,7 @@ Hakoniwaシミュレーションの「環境」を作るリポジトリです。
 | [都市と地形](#plateau-city-pipeline) | PLATEAU CityGML（建物・TINRelief） | 建物MJCF・地形HField（MuJoCo）、GeoTIFF（Mapray）、標高格子（Three.js） |
 | [センサー用環境ジオメトリ](#センサー用環境ジオメトリ) | OBB JSON（単一真実源） | env.xml（MuJoCoのレイ）とenv.tscn（Godot）の同じ箱のペア |
 | [月面の地形と岩](#月面の地形と岩) | 月の極域DEM（GeoTIFF・極投影）、位置暦 | 地形タイル（MuJoCo HField・16bit高さ画像・共通標高格子）、岩の配置表（物理と絵で共有）、太陽・地球の向き |
+| [道路・雨・路面の反射](#道路雨路面の反射) | 道路の定義JSON（中心線・車線・白線・ガードレール・柱・路面の材質）、天気のプリセット | 位置の計算（道に沿った距離 ⇔ ENU）、OBB JSON（→ env.xml / env.tscn）、ミリ波の路面反射・雨の減衰と跳ね返り |
 
 ![概要](docs/images/overview.png)
 
@@ -72,6 +73,7 @@ hakoniwa-simenv-data/
 |- src/hakoniwa_envsim/
 |  |- asset/                          船舶用 Disturbance PDU I/O (ship_io.py) 等
 |  |- wave/                           決定論的波浪スペクトルエンジン (wave_spectrum.py)
+|  |- road/                           道路の形・路面のミリ波反射・雨
 |  |- creator/                        Creatorモデル変換
 |  |- model/                          実行モデルローダー
 |  |- fastsearch/                     AABB/BVH検索
@@ -79,6 +81,8 @@ hakoniwa-simenv-data/
 |  |- asset/                          Hakoniwa PDU統合
 |  `- schemas/                        JSON schema
 |- src/city_pipeline/                 CityGML/MJCF/terrain変換実装
+|- examples/sensors/                  ミリ波レーダーの設定の見本
+|- examples/road/                     道路の定義の見本と天気のプリセット
 |- src/lunar_terrain/                 月面の地形タイル・岩の配置表・位置暦
 |- src/gui/                           ブラウザ編集ツール
 |- tools/
@@ -434,6 +438,40 @@ python src\lunar_terrain\crater_field.py examples\datasets\lunar\lola_site01_t01
 doi:10.1016/j.pss.2020.105119。位置暦はNASA NAIFのDE440系カーネル。岩のサイズ頻度はGolombek, M. P., and Rapp, D. (1997),
 *J. Geophys. Res.* 102(E2), 4117–4129。
 
+## 道路・雨・路面の反射
+
+道路を1つの定義JSONに書き、位置の計算・物理・絵が同じ道路を使えるようにします（`src/hakoniwa_envsim/road`、numpyだけで動きます）。
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m hakoniwa_envsim.road examples\road\highway_curve.road.json out.obb.json    # OBB JSON（ENU、路面の上の面が z = 0）
+python src\city_pipeline\build_pair.py --inp out.obb.json --out-xml env.xml --out-tscn env.tscn
+```
+
+```python
+from hakoniwa_envsim.road import SURFACES, load_road, load_weather, two_ray_power
+road = load_road("examples/road/highway_curve.road.json")
+x, y, heading = road.pose(s=200.0, d=-3.5)          # 道に沿って200 m、中心線から右へ3.5 m
+w = load_weather("examples/road/weather.json")["heavy_rain"]
+w["rain"].two_way_loss(100.0)                       # 100 m先まで往復して残る電力の割合
+w["rain"].reflectivity()                            # 雨1 m³の跳ね返りの強さ [m²/m³]
+two_ray_power(SURFACES["asphalt_concrete"].wet(w["water_film_mm"]), 100.0, 0.6, 1.0)   # 路面の反射による往復電力の倍率
+```
+
+| ファイル | 中身 |
+|---|---|
+| `examples/road/*.road.json` | 道路の定義（形は`schemas/road.schema.json`）。`highway_straight`＝直線1.2 km、`highway_curve`＝緩和曲線つきの半径300 mの左右のカーブ。実在の道路ではない |
+| `examples/road/weather.json` | 天気（晴れ・やや強い雨・非常に激しい雨）。雨の強さ、風、路面の水の膜 |
+| `examples/sensors/mmwave_radar.json` | 車載ミリ波レーダー（FMCW、77 GHz）の設定の見本。説明用の値で、特定の製品のものではない。`load_radar()`で読むと、距離・速さの細かさと上限も求まる |
+| `road/alignment.py` | (s, d) ⇔ ENU、柱の一覧、OBB JSON |
+| `road/surface.py` | 路面のミリ波反射（フレネル反射・水の膜・粗さ、2波モデル） |
+| `road/rain.py` | 雨の減衰（ITU-R P.838-3、70〜80 GHz）と跳ね返り（Marshall–Palmerの粒の分布 × Mie散乱） |
+
+- ★ `build_pair`は全体の一番低い所をz = 0にそろえるので、`env.xml`・`env.tscn`では路面の上の面が z = 0.1 になる（舗装の厚さ0.1 m）。
+- 雨粒から計算した減衰は、ITUの表と3割以内で合う（5〜60 mm/hで +3〜+21%）。実測との比較はしていない。
+- 路面の誘電率と粗さは V. Kurz et al., *Adv. Radio Sci.* 19, 165–172 (2021), doi:10.5194/ars-19-165-2021 の測定値。文献によって値の幅が大きい。
+- 扱わないもの：坂・片勾配、路面で散らばる成分、ガードレールでの跳ね返り、雪・霧、水しぶき。水の膜の厚さは置いた値で、実測ではない。
+
 ## テスト
 
 基本機能:
@@ -442,6 +480,7 @@ doi:10.1016/j.pss.2020.105119。位置暦はNASA NAIFのDE440系カーネル。�
 python -m unittest discover -s tests -v
 ```
 
+道路のテスト（`tests/test_road.py`）はnumpyだけで動きます。
 City pipelineのテストには`requirements-city-pipeline.txt`の依存関係が必要です。
 月面の地形のテスト（`tests/test_lunar_terrain.py`）には`requirements-lunar.txt`の依存関係が必要です（DEMの取得は不要）。
 

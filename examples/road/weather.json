@@ -1,0 +1,8 @@
+{
+  "_comment": "天気のプリセット。雨の強さは代表の値（日本の雨の呼び方：10〜20 mm/h = やや強い雨、50〜80 = 非常に激しい雨）。水の膜の厚さは実測ではなく、置いた値",
+  "presets": {
+    "dry":        {"title": "晴れ",         "rain_mm_h": 0,  "water_film_mm": 0.0, "wind_enu_mps": [0, 0]},
+    "rain":       {"title": "やや強い雨",   "rain_mm_h": 15, "water_film_mm": 0.3, "wind_enu_mps": [0, 2]},
+    "heavy_rain": {"title": "非常に激しい雨", "rain_mm_h": 60, "water_film_mm": 1.0, "wind_enu_mps": [3, 4]}
+  }
+}

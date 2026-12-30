@@ -1,0 +1,35 @@
+{
+  "_comment": "車載ミリ波レーダー（FMCW）の設定の見本。どの値も説明用に決めた切りのよい数で、特定の製品のものではない。antenna_gain_db は送信・受信それぞれ",
+  "name": "mmwave_radar",
+  "mount_height_m": 0.6,
+  "common": {
+    "start_freq_hz": 77000000000.0,
+    "bandwidth_hz": 300000000.0,
+    "samples": 512,
+    "sweep_s": 2e-05,
+    "rx_antennas": 8,
+    "rx_spacing_wavelength": 0.5,
+    "tx_power_dbm": 10.0,
+    "antenna_gain_db": 12.0,
+    "noise_figure_db": 12.0,
+    "loss_db": 3.0
+  },
+  "chirp_modes": {
+    "short": {
+      "interval_s": 2.5e-05,
+      "chirps": 256
+    },
+    "long": {
+      "interval_s": 6e-05,
+      "chirps": 128
+    },
+    "long_b": {
+      "interval_s": 5e-05,
+      "chirps": 154
+    },
+    "long_c": {
+      "interval_s": 4.3e-05,
+      "chirps": 179
+    }
+  }
+}
