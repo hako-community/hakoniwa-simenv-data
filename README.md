@@ -465,12 +465,13 @@ two_ray_power(SURFACES["asphalt_concrete"].wet(w["water_film_mm"]), 100.0, 0.6, 
 | `examples/sensors/mmwave_radar.json` | 車載ミリ波レーダー（FMCW、77 GHz）の設定の見本。説明用の値で、特定の製品のものではない。`load_radar()`で読むと、距離・速さの細かさと上限も求まる |
 | `road/alignment.py` | (s, d) ⇔ ENU、ガードレールで1回跳ねる道（`Road.mirror()`）、柱の一覧、OBB JSON |
 | `road/surface.py` | 路面のミリ波反射（フレネル反射・水の膜・粗さ、2波モデル） |
-| `road/rain.py` | 雨の減衰（ITU-R P.838-3、70〜80 GHz）と跳ね返り（Marshall–Palmerの粒の分布 × Mie散乱） |
+| `road/rain.py` | 雨の減衰（ITU-R P.838-3、30〜80 GHz）と跳ね返り（Marshall–Palmerの粒の分布 × Mie散乱）、水しぶき（`Spray`）、センサ表面の水の膜（`film_loss_db()`） |
 
 - ★ `build_pair`は全体の一番低い所をz = 0にそろえるので、`env.xml`・`env.tscn`では路面の上の面が z = 0.1 になる（舗装の厚さ0.1 m）。
 - 雨粒から計算した減衰は、ITUの表と3割以内で合う（5〜60 mm/hで +3〜+21%）。実測との比較はしていない。
+- 水の膜の減り方は、77 GHzの公開の値（0.10 mmで7.22 dB、0.80 mmで27.46 dB、[Electronics 15(23), 5494](https://www.mdpi.com/2079-9292/15/23/5494)）と1 dB以内で合う。むらのない膜の場合で、水滴の場合は扱わない。
 - 路面の誘電率と粗さは V. Kurz et al., *Adv. Radio Sci.* 19, 165–172 (2021), doi:10.5194/ars-19-165-2021 の測定値。文献によって値の幅が大きい。
-- 扱わないもの：坂・片勾配、路面で散らばる成分、2回以上の跳ね返り、雪・霧、水しぶき。水の膜の厚さと、ガードレールで弱まる量（`mmwave_loss_db`、6 dB）は置いた値で、実測ではない。
+- 扱わないもの：坂・片勾配、路面で散らばる成分、2回以上の跳ね返り、雪・霧。水しぶきの水の量と粒の大きさ、水の膜の厚さ、ガードレールで弱まる量（`mmwave_loss_db`、6 dB）は置いた値で、実測ではない。
 
 ## テスト
 
