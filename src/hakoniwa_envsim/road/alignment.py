@@ -69,6 +69,31 @@ class Road:
         px, py, h = self.pose(s)
         return s, -(x - px) * math.sin(h) + (y - py) * math.cos(h)
 
+    def mirror(self, a, b):
+        """a から b へ、ガードレールで 1 回跳ねて届く道 [{x, y, length, loss_db, z_min, z_max}]。a, b = (x, y)
+
+        (x, y) = 跳ねる点、length = 道のり（m）。鏡のように、道のりが極値になる点（フェルマーの原理）を探す。
+        ガードレールの同じ側にいる 2 点だけ。ほかの物にさえぎられるかは調べない。
+        """
+        out = []
+        (sa, da), (sb, db) = self.locate(*a), self.locate(*b)
+        for r in self.spec.get("roadside", []):
+            if r["kind"] != "guardrail" or "mmwave_loss_db" not in r or (da - r["d"]) * (db - r["d"]) <= 0:
+                continue
+            i, j = np.searchsorted(self.s, [min(sa, sb), max(sa, sb)])
+            if j - i < 3:
+                continue
+            x, y = self._x[i:j + 1] - r["d"] * np.sin(self._h[i:j + 1]), self._y[i:j + 1] + r["d"] * np.cos(self._h[i:j + 1])
+            path = np.hypot(x - a[0], y - a[1]) + np.hypot(x - b[0], y - b[1])
+            step = np.diff(path)
+            for n in np.nonzero(step[:-1] * step[1:] <= 0)[0]:
+                curve = step[n + 1] - step[n]
+                u = .5 - step[n + 1] / curve if curve else 0.0             # 3 点の放物線の頂点（真ん中の点から、刻みいくつ分か）
+                s = float(np.interp(i + n + 1 + u, np.arange(len(self.s)), self.s))
+                px, py, _h = self.pose(s, r["d"])
+                out.append(dict(x=px, y=py, length=math.dist(a, (px, py)) + math.dist((px, py), b), loss_db=r["mmwave_loss_db"], z_min=r["z_min"], z_max=r["z_max"]))
+        return out
+
     def posts(self) -> List[Dict[str, Any]]:
         """道ばたの柱の一覧 [{id, s, d, x, y, z, rcs_m2}]。z は反射する所の高さ"""
         out = []
